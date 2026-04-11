@@ -167,16 +167,6 @@
         .status-online { background: #4caf50; }
         .status-offline { background: #f44336; }
 
-        .auth-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); display: none; align-items: center; justify-content: center; z-index: 4000; }
-        .auth-card { width: min(420px, calc(100vw - 24px)); background: #1b1b1b; border: 1px solid #3d3d3d; border-radius: 14px; padding: 20px; }
-        .auth-card h3 { margin: 0 0 6px; color: #fff; }
-        .auth-card p { margin: 0 0 14px; color: #aaa; font-size: 13px; }
-        .auth-card label { display: block; margin-bottom: 6px; color: #ccc; font-size: 13px; }
-        .auth-card input { margin-bottom: 10px; }
-        .auth-error { min-height: 18px; color: #ff7676; font-size: 12px; margin-bottom: 10px; }
-        .auth-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .auth-register-btn { background: #1565c0; }
-        .logout-btn { position: absolute; top: 10px; left: 20px; background: #444; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
         .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #1f1f1f; border: 1px solid #444; color: #fff; padding: 10px 14px; border-radius: 8px; font-size: 13px; display: none; z-index: 5000; }
         .toast.success { border-color: #2e7d32; color: #b9f6ca; }
         .toast.error { border-color: #c62828; color: #ffcdd2; }
@@ -192,7 +182,6 @@
         .scoreboard,
         .team,
         .pitch-container,
-        .auth-card,
         .modal-content { backdrop-filter: blur(2px); }
 
         .top-tools { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 10px; margin-bottom: 14px; }
@@ -203,9 +192,8 @@
         .orientation-btn { width: auto; padding: 11px 14px; font-size: 13px; border-radius: 10px; background: #4a3b1f; border: 1px solid #8f6a2a; }
         .orientation-btn:hover { background: #635024; }
 
-        .status-badge, .logout-btn { position: fixed; top: 12px; z-index: 4500; border: 1px solid rgba(255,255,255,0.18); backdrop-filter: blur(6px); }
+        .status-badge { position: fixed; top: 12px; z-index: 4500; border: 1px solid rgba(255,255,255,0.18); backdrop-filter: blur(6px); }
         .status-badge { right: 14px; border-radius: 999px; background: rgba(25, 25, 25, 0.82); }
-        .logout-btn { left: 14px; padding: 7px 12px; border-radius: 999px; background: rgba(45, 45, 45, 0.86); }
 
         .teams-container { align-items: start; }
         .team li.player-row { border-radius: 7px; padding: 8px; transition: background 0.2s ease, opacity 0.2s ease; }
@@ -245,7 +233,6 @@
             .timer-actions { width: 100%; justify-content: space-between; }
             .timer-actions button { flex: 1; }
             .status-badge { font-size: 11px; }
-            .logout-btn { font-size: 11px; }
             .player-add-grid { grid-template-columns: 1fr; }
             .live-settings-grid { grid-template-columns: 1fr; }
                 .pitch-container.pitch-vertical { height: 520px; }
@@ -255,7 +242,6 @@
 <body>
 
     <div class="status-badge" id="apiStatus">Bağlanıyor...</div>
-    <button class="logout-btn" id="logoutBtn" onclick="logout()" style="display:none;">Cikis</button>
     <div class="toast" id="toastMessage"></div>
 
     <div class="container">
@@ -388,24 +374,6 @@
         <button onclick="resetApp()" id="resetBtn" class="btn-danger" style="display: none;">🗑️ Tahtayı Temizle (Sunucudan Sil)</button>
     </div>
 
-    <div class="auth-overlay" id="authOverlay">
-        <div class="auth-card">
-            <h3>Giris Yap</h3>
-            <p>Mac verilerine erismek icin giris gerekli. Hesabin yoksa kayit olabilirsin.</p>
-            <form onsubmit="submitLogin(event)">
-                <label for="loginUsername">Kullanici Adi</label>
-                <input type="text" id="loginUsername" autocomplete="username" required>
-                <label for="loginPassword">Sifre</label>
-                <input type="password" id="loginPassword" autocomplete="current-password" required>
-                <div class="auth-error" id="authError"></div>
-                <div class="auth-actions">
-                    <button type="submit">Giris Yap</button>
-                    <button type="button" class="auth-register-btn" onclick="submitRegister()">Kayit Ol</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <div class="modal-overlay" id="playerModal" onclick="closeModal(event)">
         <div class="modal-content" onclick="event.stopPropagation()">
             <div class="modal-avatar" id="modalAvatar">👤</div>
@@ -440,10 +408,6 @@
         const API_BASE_URL = window.location.origin;
         const API_URL = `${API_BASE_URL}/api/match`;
         const EVENTS_API_URL = `${API_URL.replace('/api/match', '')}/api/events`;
-        const LOGIN_API_URL = `${API_URL.replace('/api/match', '')}/api/auth/login`;
-        const REGISTER_API_URL = `${API_URL.replace('/api/match', '')}/api/auth/register`;
-        const CHECK_API_URL = `${API_URL.replace('/api/match', '')}/api/auth/check`;
-        const LOGOUT_API_URL = `${API_URL.replace('/api/match', '')}/api/auth/logout`;
 
         let currentTeamA = [];
         let currentTeamB = [];
@@ -455,7 +419,6 @@
         let matchClockSeconds = 0;
         let matchClockIntervalId = null;
         let isMatchClockRunning = false;
-        let authToken = localStorage.getItem('halisaha_auth_token') || '';
         let isCompactMode = localStorage.getItem('halisaha_compact_mode') === '1';
         let pitchOrientation = localStorage.getItem('halisaha_pitch_orientation') || 'horizontal';
         let showPitchPlayerInfo = localStorage.getItem('halisaha_pitch_player_info') !== '0';
@@ -472,7 +435,7 @@
             updatePitchOrientationButton();
             updatePitchInfoButton();
             initDragAndDrop();
-            ensureAuthenticatedAndLoad();
+            loadDataFromServer();
         };
 
         function toggleDensity() {
@@ -581,155 +544,10 @@
             target.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
 
-        async function apiFetch(url, options = {}, includeAuth = true) {
+        async function apiFetch(url, options = {}) {
             const finalOptions = { ...options };
             finalOptions.headers = { ...(options.headers || {}) };
-
-            if (includeAuth && authToken) {
-                finalOptions.headers.Authorization = `Bearer ${authToken}`;
-            }
-
-            const response = await fetch(url, finalOptions);
-
-            if (includeAuth && response.status === 401) {
-                clearAuth();
-                showLoginOverlay('Oturum suresi doldu. Tekrar giris yapin.');
-            }
-
-            return response;
-        }
-
-        async function ensureAuthenticatedAndLoad() {
-            if (!authToken) {
-                showLoginOverlay('Lutfen giris yapin.');
-                return;
-            }
-
-            try {
-                const response = await apiFetch(CHECK_API_URL, { method: 'GET' }, true);
-                if (!response.ok) {
-                    clearAuth();
-                    showLoginOverlay('Oturum dogrulanamadi. Tekrar giris yapin.');
-                    return;
-                }
-
-                hideLoginOverlay();
-                loadDataFromServer();
-            } catch {
-                showLoginOverlay('Sunucuya ulasilamadi.');
-            }
-        }
-
-        function showLoginOverlay(message = '') {
-            document.getElementById('authOverlay').style.display = 'flex';
-            document.getElementById('authError').innerText = message;
-            document.getElementById('logoutBtn').style.display = 'none';
-            document.getElementById('apiStatus').innerText = '🔒 Giris gerekli';
-            document.getElementById('apiStatus').className = 'status-badge';
-        }
-
-        function hideLoginOverlay() {
-            document.getElementById('authOverlay').style.display = 'none';
-            document.getElementById('authError').innerText = '';
-            document.getElementById('logoutBtn').style.display = 'block';
-        }
-
-        async function submitLogin(event) {
-            event.preventDefault();
-
-            const username = document.getElementById('loginUsername').value.trim();
-            const password = document.getElementById('loginPassword').value;
-
-            try {
-                const response = await apiFetch(LOGIN_API_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
-                }, false);
-
-                if (!response.ok) {
-                    const errorMessage = await tryReadErrorMessage(response, 'Kullanici adi veya sifre hatali.');
-                    showLoginOverlay(errorMessage);
-                    return;
-                }
-
-                const data = await response.json();
-                authToken = data.token || '';
-                localStorage.setItem('halisaha_auth_token', authToken);
-                hideLoginOverlay();
-                showToast('Giris basarili.', 'success');
-                loadDataFromServer();
-            } catch {
-                showLoginOverlay('Giris islemi basarisiz.');
-            }
-        }
-
-        async function submitRegister() {
-            const username = document.getElementById('loginUsername').value.trim();
-            const password = document.getElementById('loginPassword').value;
-
-            if (username.length < 3 || password.length < 4) {
-                showLoginOverlay('Kayit icin kullanici adi en az 3, sifre en az 4 karakter olmali.');
-                return;
-            }
-
-            try {
-                const response = await apiFetch(REGISTER_API_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username, password })
-                }, false);
-
-                if (response.status === 409) {
-                    const conflictMessage = await tryReadErrorMessage(response, 'Bu kullanici adi zaten kayitli.');
-                    showLoginOverlay(conflictMessage);
-                    return;
-                }
-
-                if (!response.ok) {
-                    const errorMessage = await tryReadErrorMessage(response, 'Kayit islemi basarisiz.');
-                    showLoginOverlay(errorMessage);
-                    return;
-                }
-
-                const data = await response.json();
-                authToken = data.token || '';
-                localStorage.setItem('halisaha_auth_token', authToken);
-                hideLoginOverlay();
-                showToast('Kayit basarili. Otomatik giris yapildi.', 'success');
-                loadDataFromServer();
-            } catch {
-                showLoginOverlay('Kayit islemi basarisiz.');
-            }
-        }
-
-        async function logout() {
-            try {
-                if (authToken) {
-                    await apiFetch(LOGOUT_API_URL, { method: 'POST' }, true);
-                }
-            } catch {
-            }
-
-            clearAuth();
-            showLoginOverlay('Cikis yapildi.');
-        }
-
-        function clearAuth() {
-            authToken = '';
-            localStorage.removeItem('halisaha_auth_token');
-        }
-
-        async function tryReadErrorMessage(response, fallbackMessage) {
-            try {
-                const data = await response.json();
-                if (data && data.message) {
-                    return data.message;
-                }
-            } catch {
-            }
-
-            return fallbackMessage;
+            return fetch(url, finalOptions);
         }
 
         function showToast(message, type = 'success') {
@@ -1586,7 +1404,7 @@
             lines.push(`- Toplam olay: ${events.length}`);
             lines.push(`- Mac: ${teamAName || 'A Takimi'} vs ${teamBName || 'B Takimi'}`);
             lines.push(`- Hakem: ${refereeName || 'Belirtilmedi'}`);
-            lines.push(`- Suresi: ${formatDuration(matchClockSeconds)}`);
+            lines.push(`- Suresi: ${formatDurationForReport(matchClockSeconds)}`);
             if (appliedFilters.length > 0) {
                 lines.push(`- Filtreler: ${appliedFilters.join(', ')}`);
             }
@@ -1814,7 +1632,7 @@
                 <div class="summary-card"><span class="label">Maç</span><div class="value">${escapeHtml(teamAName || 'A Takimi')} - ${escapeHtml(teamBName || 'B Takimi')}</div></div>
                 <div class="summary-card"><span class="label">Hakem</span><div class="value">${escapeHtml(refereeName || 'Belirtilmedi')}</div></div>
                 <div class="summary-card"><span class="label">Olay Sayısı</span><div class="value">${events.length}</div></div>
-                <div class="summary-card"><span class="label">Süre</span><div class="value">${escapeHtml(formatDuration(matchClockSeconds))}</div></div>
+                <div class="summary-card"><span class="label">Süre</span><div class="value">${escapeHtml(formatDurationForReport(matchClockSeconds))}</div></div>
             </div>
             <div class="report-filters">
                 Oluşturma zamanı: ${escapeHtml(now.toLocaleString('tr-TR'))}${appliedFilters.length > 0 ? ` | Filtreler: ${escapeHtml(appliedFilters.join(', '))}` : ''}
@@ -1861,7 +1679,7 @@
             return teamName ? `${playerName} - ${eventLabel} (${teamName})` : `${playerName} - ${eventLabel}`;
         }
 
-        function formatDuration(totalSeconds) {
+        function formatDurationForReport(totalSeconds) {
             const minutes = Math.floor((totalSeconds || 0) / 60);
             const seconds = (totalSeconds || 0) % 60;
             return `${minutes} dk ${String(seconds).padStart(2, '0')} sn`;
