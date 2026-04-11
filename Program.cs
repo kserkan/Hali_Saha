@@ -14,6 +14,9 @@ var authWindowSeconds = int.TryParse(builder.Configuration["Auth:RateLimitWindow
 var authPermitLimit = int.TryParse(builder.Configuration["Auth:RateLimitPermitLimit"], out var parsedPermit)
     ? parsedPermit
     : 8;
+var authEnabled = bool.TryParse(builder.Configuration["Auth:Enabled"], out var parsedAuthEnabled)
+    ? parsedAuthEnabled
+    : false;
 
 // CORS Ayarı (Frontend'in erişebilmesi için)
 builder.Services.AddCors(options =>
@@ -54,6 +57,17 @@ app.UseSwaggerUI();
 
 app.Use(async (context, next) =>
 {
+    if (!authEnabled)
+    {
+        if (context.Request.Path.StartsWithSegments("/api"))
+        {
+            context.Items["auth"] = new AuthContext("admin", "admin");
+        }
+
+        await next();
+        return;
+    }
+
     if (context.Request.Path.StartsWithSegments("/api") &&
         !context.Request.Path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase) &&
         !context.Request.Path.Equals("/api/auth/register", StringComparison.OrdinalIgnoreCase))
