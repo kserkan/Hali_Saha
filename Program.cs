@@ -1,8 +1,21 @@
-using System.IO;
-
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Threading.RateLimiting;
+ 
 var builder = WebApplication.CreateBuilder(args);
 
-// Frontend'in (HTML) bu API'ye erişebilmesi için CORS izni veriyoruz
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=halisaha.db";
+var authWindowSeconds = int.TryParse(builder.Configuration["Auth:RateLimitWindowSeconds"], out var parsedWindow)
+    ? parsedWindow
+    : 60;
+var authPermitLimit = int.TryParse(builder.Configuration["Auth:RateLimitPermitLimit"], out var parsedPermit)
+    ? parsedPermit
+    : 8;
+
+// CORS Ayarı (Frontend'in erişebilmesi için)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAll",
@@ -11,41 +24,63 @@ builder.Services.AddCors(options =>
                         .AllowAnyHeader());
 });
 
+// SQLite Veritabanını Sisteme Tanıt
+builder.Services.AddDbContext<HalisahaDbContext>(options =>
+    options.UseSqlite(connectionString));
+builder.Services.AddScoped<IAuthRepository, AuthRepository>();
+builder.Services.AddScoped<IMatchRepository, MatchRepository>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<MatchService>();
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("auth", policy =>
+    {
+        policy.Window = TimeSpan.FromSeconds(authWindowSeconds);
+        policy.PermitLimit = authPermitLimit;
+        policy.QueueLimit = 0;
+        policy.AutoReplenishment = true;
+    });
+});
+
 var app = builder.Build();
 app.UseCors("AllowAll");
+app.UseRateLimiter();
+app.UseSwagger();
+app.UseSwaggerUI();
 
-// Verilerin kaydedileceği JSON dosyası
-string dbPath = "match_db.json";
-
-// 1. GET: Mevcut maç verilerini ve fotoğrafları getir
-app.MapGet("/api/match", () =>
+app.Use(async (context, next) =>
 {
-    if (File.Exists(dbPath))
+    if (context.Request.Path.StartsWithSegments("/api") &&
+        !context.Request.Path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase) &&
+        !context.Request.Path.Equals("/api/auth/register", StringComparison.OrdinalIgnoreCase))
     {
-        var json = File.ReadAllText(dbPath);
-        return Results.Text(json, "application/json");
+        using var scope = app.Services.CreateScope();
+        var authService = scope.ServiceProvider.GetRequiredService<AuthService>();
+        if (!await authService.TryAuthorizeAsync(context))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsJsonAsync(new { message = "Giris gerekli." });
+            return;
+        }
     }
-    return Results.NotFound(new { message = "Henüz kaydedilmiş bir maç yok." });
+
+    await next();
 });
 
-// 2. POST: Yeni maç verilerini ve fotoğrafları kaydet/güncelle
-app.MapPost("/api/match", async (HttpContext context) =>
+// Uygulama başlarken veritabanı dosyasını (halisaha.db) ve tabloları otomatik oluştur
+using (var scope = app.Services.CreateScope())
 {
-    using var reader = new StreamReader(context.Request.Body);
-    var body = await reader.ReadToEndAsync();
-    
-    await File.WriteAllTextAsync(dbPath, body);
-    return Results.Ok(new { message = "Maç başarıyla kaydedildi!" });
-});
+    var db = scope.ServiceProvider.GetRequiredService<HalisahaDbContext>();
+    db.Database.EnsureCreated();
+    DatabaseInitializer.EnsureDatabaseSchema(db);
+}
 
-// 3. DELETE: Maçı sıfırla (Tahtayı temizle)
-app.MapDelete("/api/match", () =>
-{
-    if (File.Exists(dbPath))
-    {
-        File.Delete(dbPath);
-    }
-    return Results.Ok(new { message = "Maç verileri silindi." });
-});
+app.MapSystemEndpoints();
+app.MapAuthEndpoints();
+app.MapMatchEndpoints();
 
 app.Run();
