@@ -115,22 +115,6 @@ class MatchService
         await matchRepository.ClearMatchAsync();
     }
 
-    public async Task<bool> HasMatchOwnerAccessAsync(AuthContext authContext)
-    {
-        var settings = await matchRepository.GetCurrentSettingsAsync();
-        if (settings is null || string.IsNullOrWhiteSpace(settings.OwnerUsername))
-        {
-            return true;
-        }
-
-        if (string.Equals(authContext.Role, "admin", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return string.Equals(settings.OwnerUsername, authContext.Username, StringComparison.OrdinalIgnoreCase);
-    }
-
     public async Task<List<EventDto>> GetRecentEventsAsync()
     {
         var events = await matchRepository.GetRecentEventsAsync();
